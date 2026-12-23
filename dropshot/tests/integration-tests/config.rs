@@ -11,6 +11,7 @@ use dropshot::{
 use dropshot::{HttpServer, ServerBuilder};
 use slog::Logger;
 use slog::o;
+use std::num::NonZeroU32;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU16, Ordering};
 use tempfile::NamedTempFile;
@@ -55,6 +56,7 @@ fn test_valid_config_all_settings() {
         default_request_body_max_bytes = 1048576
         default_handler_task_mode = "cancel-on-disconnect"
         log_headers = ["X-Forwarded-For"]
+        http1_header_read_timeout_secs = 120
         "#,
     )
     .unwrap();
@@ -67,8 +69,36 @@ fn test_valid_config_all_settings() {
             default_handler_task_mode: HandlerTaskMode::CancelOnDisconnect,
             log_headers: vec!["X-Forwarded-For".to_string()],
             compression: CompressionConfig::default(),
+            http1_header_read_timeout_secs: NonZeroU32::new(120).unwrap(),
         },
     );
+}
+
+#[test]
+fn test_config_default_http1_header_read_timeout() {
+    // This is hyper's default, which Dropshot used before this setting
+    // existed.  Changing it changes when servers close idle connections.
+    assert_eq!(
+        ConfigDropshot::default().http1_header_read_timeout_secs,
+        NonZeroU32::new(30).unwrap(),
+    );
+}
+
+#[test]
+fn test_config_round_trip() {
+    let config = ConfigDropshot {
+        bind_address: "127.0.0.1:12345".parse().unwrap(),
+        default_request_body_max_bytes: 1048576,
+        default_handler_task_mode: HandlerTaskMode::CancelOnDisconnect,
+        log_headers: vec!["X-Forwarded-For".to_string()],
+        compression: CompressionConfig::Gzip,
+        http1_header_read_timeout_secs: NonZeroU32::new(120).unwrap(),
+    };
+    let serialized = toml::to_string(&config).unwrap();
+    let parsed =
+        read_config::<ConfigDropshot>("config_round_trip", &serialized)
+            .unwrap();
+    assert_eq!(parsed, config);
 }
 
 // Bad values for "bind_address"
@@ -107,6 +137,62 @@ fn test_config_bad_bind_address_garbage() {
     .to_string();
     println!("found error: {}", error);
     assert!(error.contains("invalid socket address syntax"));
+}
+
+// Bad values for "http1_header_read_timeout_secs"
+
+#[test]
+fn test_config_bad_http1_header_read_timeout_zero() {
+    // A zero timeout would close every connection before it could send a
+    // request.
+    let error = read_config::<ConfigDropshot>(
+        "bad_http1_header_read_timeout_zero",
+        "http1_header_read_timeout_secs = 0",
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message(),
+        "invalid value: integer `0`, expected a nonzero u32"
+    );
+}
+
+#[test]
+fn test_config_bad_http1_header_read_timeout_negative() {
+    let error = read_config::<ConfigDropshot>(
+        "bad_http1_header_read_timeout_negative",
+        "http1_header_read_timeout_secs = -1",
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message(),
+        "invalid value: integer `-1`, expected a nonzero u32"
+    );
+}
+
+#[test]
+fn test_config_bad_http1_header_read_timeout_too_large() {
+    let error = read_config::<ConfigDropshot>(
+        "bad_http1_header_read_timeout_too_large",
+        "http1_header_read_timeout_secs = 4294967296",
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message(),
+        "invalid value: integer `4294967296`, expected a nonzero u32"
+    );
+}
+
+#[test]
+fn test_config_bad_http1_header_read_timeout_not_a_number() {
+    let error = read_config::<ConfigDropshot>(
+        "bad_http1_header_read_timeout_not_a_number",
+        "http1_header_read_timeout_secs = \"30s\"",
+    )
+    .unwrap_err();
+    assert_eq!(
+        error.message(),
+        "invalid type: string \"30s\", expected a nonzero u32"
+    );
 }
 
 // Bad values for "request_body_max_bytes"
@@ -183,6 +269,7 @@ fn make_config(
         default_handler_task_mode,
         log_headers: Default::default(),
         compression: CompressionConfig::Gzip,
+        http1_header_read_timeout_secs: NonZeroU32::new(30).unwrap(),
     }
 }
 

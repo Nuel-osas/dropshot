@@ -52,6 +52,13 @@ include:
 
 Can be overridden per-endpoint via the `request_body_max_bytes` parameter to `#[endpoint { ... }]`.
 
+|`http1_header_read_timeout_secs`
+|`120`
+|No
+|Specifies how long, in seconds, an HTTP/1 connection may wait for the headers of a request before the server closes it. This includes the idle time between requests on a keep-alive connection. Must be at least 1. Defaults to 30.
+
+Clients that keep idle connections in a pool for longer than this can reuse a connection just as the server closes it, and that request fails. Setting this higher than your clients' pool idle timeout avoids that. Higher values also let slow or idle clients hold connections open for longer. This does not apply to HTTP/2 and does not limit how long a request handler may run.
+
 |`tls.type`
 |`"AsFile"`
 |No

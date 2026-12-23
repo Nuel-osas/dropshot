@@ -15,6 +15,12 @@
 
 https://github.com/oxidecomputer/dropshot/compare/v0.18.0\...HEAD[Full list of commits]
 
+=== Breaking changes
+
+* https://github.com/oxidecomputer/dropshot/issues/1739[#1739] Added `ConfigDropshot::http1_header_read_timeout_secs` (`http1_header_read_timeout_secs` in config files), which sets how long an HTTP/1 connection may wait for request headers, including the idle time between requests on a keep-alive connection, before the server closes it. The default is 30 seconds, the same as before. This is breaking only for code that constructs a `ConfigDropshot` by listing every field rather than using `..Default::default()`. To keep the old behavior, add `http1_header_read_timeout_secs: NonZeroU32::new(30).unwrap()`.
+
+=== Other notable changes
+
 * The minimum supported Rust version is now 1.89.
 
 == 0.18.0 (released 2026-10-30)

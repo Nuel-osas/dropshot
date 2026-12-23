@@ -15,6 +15,7 @@ mod custom_errors;
 mod demo;
 mod detached_shutdown;
 mod gzip;
+mod header_read_timeout;
 mod multipart;
 mod openapi;
 mod pagination;

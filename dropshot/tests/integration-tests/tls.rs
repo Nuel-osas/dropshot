@@ -9,6 +9,7 @@ use dropshot::{
 };
 use slog::{Logger, o};
 use std::convert::TryFrom;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -117,6 +118,7 @@ fn make_server(
         default_handler_task_mode: HandlerTaskMode::CancelOnDisconnect,
         log_headers: Default::default(),
         compression: CompressionConfig::Gzip,
+        http1_header_read_timeout_secs: NonZeroU32::new(30).unwrap(),
     };
     let config_tls = Some(ConfigTls::AsFile {
         cert_file: cert_file.to_path_buf(),
@@ -432,6 +434,7 @@ async fn test_server_is_https() {
         default_handler_task_mode: HandlerTaskMode::CancelOnDisconnect,
         log_headers: Default::default(),
         compression: CompressionConfig::Gzip,
+        http1_header_read_timeout_secs: NonZeroU32::new(30).unwrap(),
     };
     let config_tls = Some(ConfigTls::AsFile {
         cert_file: cert_file.path().to_path_buf(),

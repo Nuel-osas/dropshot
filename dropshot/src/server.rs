@@ -42,6 +42,7 @@ use std::panic;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tokio::io::ReadBuf;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -127,6 +128,7 @@ pub struct HttpServerStarter<C: ServerContext> {
     handler_waitgroup: WaitGroup,
     http_acceptor: HttpAcceptor,
     tls_acceptor: Option<Arc<Mutex<TlsAcceptor>>>,
+    http1_header_read_timeout: Duration,
 }
 
 impl<C: ServerContext> HttpServerStarter<C> {
@@ -239,12 +241,17 @@ impl<C: ServerContext> HttpServerStarter<C> {
 
         let http_acceptor = HttpAcceptor { tcp, log: log.clone() };
 
+        let http1_header_read_timeout = Duration::from_secs(u64::from(
+            config.http1_header_read_timeout_secs.get(),
+        ));
+
         Ok(HttpServerStarter {
             app_state,
             local_addr,
             handler_waitgroup,
             http_acceptor,
             tls_acceptor,
+            http1_header_read_timeout,
         })
     }
 
@@ -255,6 +262,7 @@ impl<C: ServerContext> HttpServerStarter<C> {
             handler_waitgroup,
             tls_acceptor,
             http_acceptor,
+            http1_header_read_timeout,
         } = self;
 
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
@@ -267,7 +275,15 @@ impl<C: ServerContext> HttpServerStarter<C> {
 
             let mut builder = auto::Builder::new(TokioExecutor::new());
             // http/1 settings
-            builder.http1().timer(TokioTimer::new());
+            //
+            // The header read timeout also covers the idle time between
+            // requests on a keep-alive connection.  We set it explicitly
+            // (rather than relying on hyper's default) so that it's
+            // configurable and doesn't change underneath consumers.
+            builder
+                .http1()
+                .timer(TokioTimer::new())
+                .header_read_timeout(http1_header_read_timeout);
             // http/2 settings
             builder.http2().timer(TokioTimer::new());
 

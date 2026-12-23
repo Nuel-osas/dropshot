@@ -4,6 +4,7 @@
 use serde::Deserialize;
 use serde::Serialize;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 /// Configuration for response compression
@@ -77,6 +78,20 @@ pub struct ConfigDropshot {
     /// Whether to enable compression for responses (when response contents
     /// allow it and clients ask for it through the Accept-Encoding header).
     pub compression: CompressionConfig,
+    /// How long, in seconds, an HTTP/1 connection may wait for the headers of
+    /// a request before the server closes it.  This includes the idle time
+    /// between requests on a keep-alive connection, so it is also the
+    /// server's keep-alive idle timeout.  Defaults to 30.
+    ///
+    /// A client that keeps idle connections in its pool for longer than this
+    /// can try to reuse a connection just as the server closes it, and that
+    /// request fails.  Setting this higher than your clients' pool idle
+    /// timeout avoids that.  A higher value also lets slow or malicious
+    /// clients hold connections open for longer.
+    ///
+    /// This does not apply to HTTP/2 connections, and it does not limit how
+    /// long a request handler may run.
+    pub http1_header_read_timeout_secs: NonZeroU32,
 }
 
 /// Enum specifying options for how a Dropshot server should run its handler
@@ -126,6 +141,12 @@ pub enum ConfigTls {
     Dynamic(RawTlsConfig),
 }
 
+/// Default for [`ConfigDropshot::http1_header_read_timeout_secs`].  This is
+/// the same as hyper's default, which Dropshot used before the setting
+/// existed.
+const DEFAULT_HTTP1_HEADER_READ_TIMEOUT_SECS: NonZeroU32 =
+    NonZeroU32::new(30).unwrap();
+
 impl Default for ConfigDropshot {
     fn default() -> Self {
         ConfigDropshot {
@@ -134,6 +155,8 @@ impl Default for ConfigDropshot {
             default_handler_task_mode: HandlerTaskMode::Detached,
             log_headers: Default::default(),
             compression: CompressionConfig::default(),
+            http1_header_read_timeout_secs:
+                DEFAULT_HTTP1_HEADER_READ_TIMEOUT_SECS,
         }
     }
 }
@@ -153,6 +176,7 @@ struct DeserializedConfigDropshot {
     default_handler_task_mode: HandlerTaskMode,
     log_headers: Vec<String>,
     compression: CompressionConfig,
+    http1_header_read_timeout_secs: NonZeroU32,
 }
 
 impl From<DeserializedConfigDropshot> for ConfigDropshot {
@@ -163,6 +187,7 @@ impl From<DeserializedConfigDropshot> for ConfigDropshot {
             default_handler_task_mode: v.default_handler_task_mode,
             log_headers: v.log_headers,
             compression: v.compression,
+            http1_header_read_timeout_secs: v.http1_header_read_timeout_secs,
         }
     }
 }
@@ -176,6 +201,7 @@ impl From<ConfigDropshot> for DeserializedConfigDropshot {
             default_handler_task_mode: v.default_handler_task_mode,
             log_headers: v.log_headers,
             compression: v.compression,
+            http1_header_read_timeout_secs: v.http1_header_read_timeout_secs,
         }
     }
 }
